@@ -73,15 +73,22 @@ npx shipproof --no-fail
 ```text
 shipproof [path] [options]
 
---json       Print machine-readable JSON
---no-color   Disable ANSI colors
---no-fail    Exit with code 0 even when blocking issues are found
--h, --help   Show help
+--json           Print machine-readable JSON
+--no-color       Disable ANSI colors
+--no-fail        Exit with code 0 even when blocking issues are found
+--min-score <n>  Exit with code 1 when the score is below <n> (0-100)
+-h, --help       Show help
 -v, --version
-             Show the version
+                 Show the version
 ```
 
-By default, ShipProof exits with code `1` when at least one blocking issue is found and `2` for invalid input. This makes it useful in continuous integration. Warnings lower the score but do not change the exit code.
+By default, ShipProof exits with code `1` when at least one blocking issue is found or, if `--min-score` is set, when the score falls below that threshold, and `2` for invalid input. `--no-fail` always takes priority, so advisory runs exit with code `0` regardless of blocking issues or score. This makes it useful in continuous integration. Warnings lower the score but do not otherwise change the exit code unless they push it below `--min-score`.
+
+**CI example** — fail the build unless the project scores at least 80:
+
+```text
+shipproof --min-score 80
+```
 
 ## GitHub Action
 

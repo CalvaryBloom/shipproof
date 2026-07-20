@@ -65,6 +65,9 @@ npx shipproof --json
 
 # Informar sin devolver un código de error
 npx shipproof --no-fail
+
+# Fallar solo si la puntuación es inferior a 80
+npx shipproof --min-score 80
 ```
 
 Por defecto, ShipProof termina con código `1` si encuentra al menos un problema bloqueante y con código `2` cuando la entrada no es válida. Los avisos reducen la puntuación, pero no cambian el código de salida.
