@@ -4,11 +4,13 @@ import { statSync } from "node:fs";
 import { resolve } from "node:path";
 import { analyzeProject, SHIPPROOF_VERSION } from "./analyze.js";
 import { renderJson } from "./reporters/json.js";
+import { renderSarif } from "./reporters/sarif.js";
 import { renderTerminal } from "./reporters/terminal.js";
 
 interface CliOptions {
   target: string;
   json: boolean;
+  sarif: boolean;
   color: boolean;
   failOnIssues: boolean;
   minScore?: number;
@@ -23,20 +25,21 @@ Zero-config release readiness checks for AI-assisted projects.
 Usage:
   shipproof [path] [options]
 
-
 Options:
-  --json           Print machine-readable JSON
-  --no-color       Disable ANSI colors
-  --no-fail        Exit with code 0 even when blocking issues are found
-  --min-score <n>  Exit with code 1 when the score is below <n> (0-100)
-  -h, --help       Show help
+  --json              Print machine-readable JSON
+  --sarif             Print SARIF 2.1.0 for code scanning
+  --no-color          Disable ANSI colors
+  --no-fail           Exit with code 0 even when blocking issues are found
+  --min-score <n>     Exit with code 1 when the score is below <n> (0-100)
+  -h, --help          Show help
   -v, --version
-                   Show the version
+                      Show the version
 
 Examples:
   shipproof
   shipproof ./my-project
   shipproof --json > shipproof-report.json
+  shipproof --sarif --no-fail > shipproof.sarif
 `;
 function parseMinScore(rawValue: string | undefined, flag: string): number {
   if (rawValue === undefined) {
@@ -56,6 +59,7 @@ function parseArguments(arguments_: string[]): CliOptions {
   let target = ".";
   let targetWasSet = false;
   let json = false;
+  let sarif = false;
   let color = process.stdout.isTTY && process.env.NO_COLOR === undefined;
   let failOnIssues = true;
   let minScore: number | undefined;
@@ -68,6 +72,7 @@ function parseArguments(arguments_: string[]): CliOptions {
     if (argument === undefined) break;
 
     if (argument === "--json") json = true;
+    else if (argument === "--sarif") sarif = true;
     else if (argument === "--no-color") color = false;
     else if (argument === "--no-fail") failOnIssues = false;
     else if (argument === "--min-score") {
@@ -85,15 +90,18 @@ function parseArguments(arguments_: string[]): CliOptions {
     index += 1;
   }
 
-  return {
-    target,
-    json,
-    color,
-    failOnIssues,
-    ...(minScore !== undefined ? { minScore } : {}),
-    help: showHelp,
-    version: showVersion,
-  };
+if (json && sarif) throw new Error("--json and --sarif cannot be used together.");
+
+    return {
+      target,
+      json,
+      sarif,
+      color,
+      failOnIssues,
+      ...(minScore !== undefined ? { minScore } : {}),
+      help: showHelp,
+      version: showVersion,
+    };
 }
 
 function main(): void {
@@ -127,11 +135,17 @@ function main(): void {
 
  
   const result = analyzeProject(target);
-  process.stdout.write(options.json ? `${renderJson(result)}\n` : renderTerminal(result, options.color));
-  if (options.failOnIssues) {
-    const belowMinScore = options.minScore !== undefined && result.score < options.minScore;
-    if (result.summary.failed > 0 || belowMinScore) process.exitCode = 1;
-  }
+const output = options.json
+      ? `${renderJson(result)}\n`
+      : options.sarif
+        ? `${renderSarif(result)}\n`
+        : renderTerminal(result, options.color);
+    process.stdout.write(output);
+
+    if (options.failOnIssues) {
+      const belowMinScore = options.minScore !== undefined && result.score < options.minScore;
+      if (result.summary.failed > 0 || belowMinScore) process.exitCode = 1;
+    }
 }
 
 process.stdout.on("error", (error: NodeJS.ErrnoException) => {
