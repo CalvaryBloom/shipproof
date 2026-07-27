@@ -13,13 +13,14 @@ Usage:
   shipproof [path] [options]
 
 Options:
-  --json       Print machine-readable JSON
-  --sarif      Print SARIF 2.1.0 for code scanning
-  --no-color   Disable ANSI colors
-  --no-fail    Exit with code 0 even when blocking issues are found
-  -h, --help   Show help
+  --json              Print machine-readable JSON
+  --sarif             Print SARIF 2.1.0 for code scanning
+  --no-color          Disable ANSI colors
+  --no-fail           Exit with code 0 even when blocking issues are found
+  --min-score <n>     Exit with code 1 when the score is below <n> (0-100)
+  -h, --help          Show help
   -v, --version
-               Show the version
+                      Show the version
 
 Examples:
   shipproof
@@ -27,6 +28,19 @@ Examples:
   shipproof --json > shipproof-report.json
   shipproof --sarif --no-fail > shipproof.sarif
 `;
+function parseMinScore(rawValue, flag) {
+    if (rawValue === undefined) {
+        throw new Error(`${flag} requires a value between 0 and 100.`);
+    }
+    const value = Number(rawValue);
+    if (!Number.isInteger(value)) {
+        throw new Error(`${flag} must be an integer between 0 and 100, got '${rawValue}'.`);
+    }
+    if (value < 0 || value > 100) {
+        throw new Error(`${flag} must be between 0 and 100, got '${rawValue}'.`);
+    }
+    return value;
+}
 function parseArguments(arguments_) {
     let target = ".";
     let targetWasSet = false;
@@ -34,9 +48,14 @@ function parseArguments(arguments_) {
     let sarif = false;
     let color = process.stdout.isTTY && process.env.NO_COLOR === undefined;
     let failOnIssues = true;
+    let minScore;
     let showHelp = false;
     let showVersion = false;
-    for (const argument of arguments_) {
+    let index = 0;
+    while (index < arguments_.length) {
+        const argument = arguments_[index];
+        if (argument === undefined)
+            break;
         if (argument === "--json")
             json = true;
         else if (argument === "--sarif")
@@ -45,6 +64,10 @@ function parseArguments(arguments_) {
             color = false;
         else if (argument === "--no-fail")
             failOnIssues = false;
+        else if (argument === "--min-score") {
+            index += 1;
+            minScore = parseMinScore(arguments_[index], "--min-score");
+        }
         else if (argument === "--help" || argument === "-h")
             showHelp = true;
         else if (argument === "--version" || argument === "-v")
@@ -57,10 +80,20 @@ function parseArguments(arguments_) {
             target = argument;
             targetWasSet = true;
         }
+        index += 1;
     }
     if (json && sarif)
         throw new Error("--json and --sarif cannot be used together.");
-    return { target, json, sarif, color, failOnIssues, help: showHelp, version: showVersion };
+    return {
+        target,
+        json,
+        sarif,
+        color,
+        failOnIssues,
+        ...(minScore !== undefined ? { minScore } : {}),
+        help: showHelp,
+        version: showVersion,
+    };
 }
 function main() {
     let options;
@@ -98,8 +131,11 @@ function main() {
             ? `${renderSarif(result)}\n`
             : renderTerminal(result, options.color);
     process.stdout.write(output);
-    if (options.failOnIssues && result.summary.failed > 0)
-        process.exitCode = 1;
+    if (options.failOnIssues) {
+        const belowMinScore = options.minScore !== undefined && result.score < options.minScore;
+        if (result.summary.failed > 0 || belowMinScore)
+            process.exitCode = 1;
+    }
 }
 process.stdout.on("error", (error) => {
     if (error.code === "EPIPE")

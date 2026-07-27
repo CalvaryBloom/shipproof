@@ -68,6 +68,9 @@ npx shipproof --sarif --no-fail > shipproof.sarif
 
 # Informar sin devolver un código de error
 npx shipproof --no-fail
+
+# Fallar solo si la puntuación es inferior a 80
+npx shipproof --min-score 80
 ```
 
 ### Opciones
